@@ -163,7 +163,7 @@
     <div class="panel-title">Appliances</div>
     <div class="appliance-header">
       <span style="font-size:10px;font-weight:600;color:var(--dim);letter-spacing:0.5px;text-transform:uppercase;">Appliance</span>
-      <span style="font-size:10px;font-weight:600;color:var(--dim);letter-spacing:0.5px;text-transform:uppercase;">Watts</span>
+      <span id="power-unit-header" style="font-size:10px;font-weight:600;color:var(--dim);letter-spacing:0.5px;text-transform:uppercase;">Watts</span>
       <span style="font-size:10px;font-weight:600;color:var(--dim);letter-spacing:0.5px;text-transform:uppercase;">Hrs/Day</span>
       <span></span>
     </div>
@@ -514,6 +514,10 @@ function updateRateByConnectionType() {
   
   // Update label to show it's auto-set
   rateLabel.textContent = `(Auto: ${connectionType})`;
+
+  if (typeof window.onConnectionTypeUpdated === 'function') {
+    window.onConnectionTypeUpdated(connectionType);
+  }
 }
 
 // Initialize on page load

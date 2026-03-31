@@ -592,7 +592,79 @@ const defaultAppliances = [
   {name:'WATER PURIFIER',watts:750,hours:5},
   {name:'INVERTER',watts:480,hours:24},
 ];
+const industrialAppliances = [
+  {name:'PUMP MOTOR',watts:5,hours:12},
+  {name:'AIR COMPRESSOR',watts:7.5,hours:8},
+  {name:'INDUSTRIAL BLOWER',watts:10,hours:10},
+  {name:'CONVEYOR MOTOR',watts:3,hours:14},
+  {name:'CNC MACHINE',watts:15,hours:8},
+  {name:'LATHE MACHINE',watts:7.5,hours:8},
+  {name:'MILLING MACHINE',watts:10,hours:8},
+  {name:'HYDRAULIC PRESS',watts:20,hours:6},
+  {name:'WELDING MACHINE',watts:12,hours:6},
+  {name:'COOLING TOWER MOTOR',watts:15,hours:12},
+  {name:'CHILLER COMPRESSOR',watts:25,hours:10},
+  {name:'EXHAUST FAN (INDUSTRIAL)',watts:2,hours:14},
+  {name:'DUST COLLECTOR MOTOR',watts:5,hours:10},
+  {name:'HOIST/CRANE MOTOR',watts:10,hours:4},
+  {name:'GENERATOR SET (MOTOR LOAD)',watts:30,hours:5},
+];
 var applianceCount = 0;
+var _lastApplianceConnType = null;
+
+function getConnectionType(){
+  const el = $('connection-type');
+  return el ? (el.value || 'residential') : 'residential';
+}
+
+function isIndustrialConnection(){
+  return getConnectionType() === 'industrial';
+}
+
+function getPowerUnitLabel(){
+  return isIndustrialConnection() ? 'HP' : 'Watts';
+}
+
+function getPowerPlaceholder(){
+  return isIndustrialConnection() ? 'HP' : 'Watts';
+}
+
+function getPowerInKw(power){
+  return isIndustrialConnection() ? (power * 0.746) : (power / 1000);
+}
+
+function updatePowerUnitUI(){
+  const header = $('power-unit-header');
+  if(header) header.textContent = getPowerUnitLabel();
+  document.querySelectorAll('.app-watts').forEach(function(input){
+    input.placeholder = getPowerPlaceholder();
+  });
+}
+
+function loadIndustrialAppliances(){
+  const list = $('appliance-list');
+  if(!list) return;
+  list.innerHTML = '';
+  applianceCount = 0;
+  industrialAppliances.forEach(function(a){ addAppliance(a.name, a.watts, a.hours); });
+}
+
+function loadDefaultAppliances(){
+  const list = $('appliance-list');
+  if(!list) return;
+  list.innerHTML = '';
+  applianceCount = 0;
+  defaultAppliances.forEach(function(a){ addAppliance(a.name, a.watts, a.hours); });
+}
+
+function onConnectionTypeUpdated(connectionType){
+  updatePowerUnitUI();
+  const prev = _lastApplianceConnType;
+  if(connectionType === 'industrial' && prev !== 'industrial') loadIndustrialAppliances();
+  if(connectionType !== 'industrial' && prev === 'industrial') loadDefaultAppliances();
+  _lastApplianceConnType = connectionType;
+}
+window.onConnectionTypeUpdated = onConnectionTypeUpdated;
 
 function addAppliance(name,watts,hours){
   name  = name  || '';
@@ -604,7 +676,7 @@ function addAppliance(name,watts,hours){
   row.className='appliance-row'; row.id='app-'+id;
   row.innerHTML =
     '<input type="text" placeholder="AC, Fan..." value="'+name+'" class="app-name"/>'+
-    '<input type="number" placeholder="Watts" value="'+watts+'" class="app-watts" min="0" inputmode="numeric"/>'+
+    '<input type="number" placeholder="'+getPowerPlaceholder()+'" value="'+watts+'" class="app-watts" min="0" inputmode="numeric"/>'+
     '<input type="number" placeholder="Hrs" value="'+hours+'" class="app-hours" min="0" max="24" step="0.5" inputmode="decimal"/>'+
     '<button class="btn-remove" onclick="removeAppliance(\'app-'+id+'\')" type="button">✕</button>';
   list.appendChild(row);
@@ -628,7 +700,7 @@ function analyze(){
   // Allow zero usage — fixed charges still apply
   const rate=parseFloat($('rate').value)||6.5;
   var daily=0;
-  appliances.forEach(function(a){daily+=(a.watts*a.hours)/1000;});
+  appliances.forEach(function(a){daily+=getPowerInKw(a.watts)*a.hours;});
   const monthly=daily*30, cost=monthly*rate, co2=monthly*0.82;
   animVal('stat-daily',0,daily,function(x){return x.toFixed(2);});
   animVal('stat-monthly',0,monthly,function(x){return x.toFixed(2);});
@@ -657,9 +729,9 @@ function animVal(id,start,end,fmt){
 
 function renderChart(apps,rate){
   const chart=$('bar-chart');
-  const max=Math.max.apply(null,apps.map(function(a){return (a.watts*a.hours*30)/1000;}));
+  const max=Math.max.apply(null,apps.map(function(a){return (getPowerInKw(a.watts)*a.hours*30);}));
   chart.innerHTML=apps.map(function(a){
-    const kwh=(a.watts*a.hours*30)/1000,pct=max>0?(kwh/max)*100:0;
+    const kwh=(getPowerInKw(a.watts)*a.hours*30),pct=max>0?(kwh/max)*100:0;
     return '<div class="bar-wrap"><div class="bar-val">'+kwh.toFixed(1)+'</div><div class="bar" style="height:'+pct+'%"></div><div class="bar-label">'+a.name+'</div></div>';
   }).join('');
 }
@@ -670,7 +742,7 @@ function getScore(apps,monthly){
   apps.forEach(function(a){
     if(a.name.toLowerCase().includes('ac')&&a.hours>8)s-=10;
     if(a.name.toLowerCase().includes('geyser')&&a.hours>2)s-=8;
-    if(a.hours>20&&a.watts>200)s-=5;
+    if(a.hours>20&&getPowerInKw(a.watts)>0.2)s-=5;
   });
   return Math.max(10,Math.min(100,s));
 }
@@ -681,7 +753,7 @@ function genTips(apps,monthly,rate){
     ?{icon:'⚠️',text:'Monthly usage '+monthly.toFixed(1)+' kWh is above the 250 kWh national average.'}
     :{icon:'✅',text:'Great! Your '+monthly.toFixed(1)+' kWh/month is below average.'});
   const ac=apps.find(function(a){return a.name.toLowerCase().includes('ac')||a.name.toLowerCase().includes('air');});
-  if(ac)tips.push({icon:'❄️',text:'Your AC costs ~₹'+((ac.watts*ac.hours*30/1000)*rate).toFixed(0)+'/month. Setting 24°C saves up to 24%.'});
+  if(ac)tips.push({icon:'❄️',text:'Your AC costs ~₹'+((getPowerInKw(ac.watts)*ac.hours*30)*rate).toFixed(0)+'/month. Setting 24°C saves up to 24%.'});
   tips.push({icon:'🔌',text:'Standby devices waste 10–15% extra power. Use smart plugs to cut phantom load.'});
   if(monthly>200)tips.push({icon:'☀️',text:'A 2 kW solar panel could save ~₹'+(monthly*0.4*rate).toFixed(0)+'/month.'});
   tips.push({icon:'🕐',text:'Run heavy appliances 10 PM–6 AM for off-peak tariff savings.'});
@@ -693,7 +765,7 @@ function generateBill(){
   const name=$('name').value||'N/A', cid=$('consumer-id').value||'N/A';
   const addr=$('address').value||'N/A', conn=$('connection-type').value;
   const month=getBillingMonth();
-  var daily=0; apps.forEach(function(a){daily+=(a.watts*a.hours)/1000;});
+  var daily=0; apps.forEach(function(a){daily+=getPowerInKw(a.watts)*a.hours;});
   const monthly=daily*30;
   const ec=monthly*rate;
   const transmission=ec*0.12;
@@ -713,9 +785,10 @@ function generateBill(){
     const d=new Date(month+'-01'),end=new Date(d.getFullYear(),d.getMonth()+1,0);
     $('bill-date-range').textContent='Billing Period: '+d.toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'})+' — '+end.toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'});
   }
+  const unitLabel = getPowerUnitLabel();
   $('b-appliances').innerHTML=apps.map(function(a){
-    const kwh=(a.watts*a.hours*30)/1000,cost=kwh*rate;
-    return '<div class="appliance-bill-item"><span>'+a.name+' ('+a.watts+'W × '+a.hours+'h/day)</span><span>'+kwh.toFixed(2)+' kWh — ₹'+cost.toFixed(2)+'</span></div>';
+    const kwh=(getPowerInKw(a.watts)*a.hours*30),cost=kwh*rate;
+    return '<div class="appliance-bill-item"><span>'+a.name+' ('+a.watts+unitLabel+' × '+a.hours+'h/day)</span><span>'+kwh.toFixed(2)+' kWh — ₹'+cost.toFixed(2)+'</span></div>';
   }).join('');
   $('b-units').textContent=monthly.toFixed(2)+' kWh';
   $('b-energy-charge').textContent='₹'+ec.toFixed(2);
@@ -742,9 +815,10 @@ function generateBill(){
 
 function exportCSV(){
   const apps=getAppliances(),rate=parseFloat($('rate').value)||6.5;
-  var csv='Appliance,Wattage (W),Hours/Day,Monthly kWh,Monthly Cost (INR)\n';
+  const unitLabel = getPowerUnitLabel();
+  var csv='Appliance,Power ('+unitLabel+'),Hours/Day,Monthly kWh,Monthly Cost (INR)\n';
   var tk=0,tc=0;
-  apps.forEach(function(a){const k=(a.watts*a.hours*30)/1000,c=k*rate;tk+=k;tc+=c;csv+='"'+a.name+'",'+a.watts+','+a.hours+','+k.toFixed(2)+','+c.toFixed(2)+'\n';});
+  apps.forEach(function(a){const k=(getPowerInKw(a.watts)*a.hours*30),c=k*rate;tk+=k;tc+=c;csv+='"'+a.name+'",'+a.watts+','+a.hours+','+k.toFixed(2)+','+c.toFixed(2)+'\n';});
   csv+='"TOTAL",,,'+tk.toFixed(2)+','+tc.toFixed(2)+'\n';
   const b=new Blob([csv],{type:'text/csv'}),u=URL.createObjectURL(b),a=document.createElement('a');
   a.href=u;a.download='energy_report.csv';a.click();URL.revokeObjectURL(u);
@@ -872,8 +946,7 @@ function resetAll(){
   $('ai-analysis').style.display='none';
   $('bill-output').style.display='none';
   $('bar-chart').innerHTML='<div style="color:var(--dim);font-size:11px;align-self:center;width:100%;text-align:center;font-weight:300;font-style:italic;">Add appliances and click Analyze to see chart</div>';
-  applianceCount=0;
-  defaultAppliances.forEach(function(a){addAppliance(a.name,a.watts,a.hours);});
+  loadDefaultAppliances();
 }
 
 // ─────────────────────────────────────────────
@@ -1102,7 +1175,8 @@ window.addEventListener('DOMContentLoaded', function(){
   getBillingMonth();
 
   // Load default appliances
-  defaultAppliances.forEach(function(a){addAppliance(a.name,a.watts,a.hours);});
+  loadDefaultAppliances();
+  updatePowerUnitUI();
 
   // Load global rates from DB (if available)
   loadGlobalRates();
