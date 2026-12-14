@@ -1,4 +1,4 @@
-﻿-- Run this in Supabase SQL Editor
+-- Run this in Supabase SQL Editor
 -- Project: AI Energy Analyzer
 
 create extension if not exists pgcrypto;
@@ -12,6 +12,27 @@ create table if not exists public.profiles (
 );
 
 alter table public.profiles add column if not exists is_admin boolean not null default false;
+
+create or replace function public.protect_profile_admin_flag()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if new.is_admin is distinct from old.is_admin
+    and auth.role() = 'authenticated'
+    and not public.is_admin_user(auth.uid()) then
+    raise exception 'Only administrators can change admin privileges';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists protect_profile_admin_flag on public.profiles;
+create trigger protect_profile_admin_flag
+before update of is_admin on public.profiles
+for each row execute function public.protect_profile_admin_flag();
 
 create table if not exists public.analyses (
   id uuid primary key default gen_random_uuid(),
@@ -116,12 +137,14 @@ using (auth.uid() = user_id or public.is_admin_user(auth.uid()));
 drop policy if exists "profiles_insert_own" on public.profiles;
 create policy "profiles_insert_own"
 on public.profiles for insert
-with check (auth.uid() = user_id);
+to authenticated
+with check (auth.uid() = user_id and is_admin = false);
 
 drop policy if exists "profiles_update_own" on public.profiles;
 drop policy if exists "profiles_update_own_or_admin" on public.profiles;
 create policy "profiles_update_own_or_admin"
 on public.profiles for update
+to authenticated
 using (auth.uid() = user_id or public.is_admin_user(auth.uid()))
 with check (auth.uid() = user_id or public.is_admin_user(auth.uid()));
 
@@ -185,10 +208,12 @@ with check (auth.uid() = user_id);
 
 drop policy if exists "payments_update_own" on public.payments;
 drop policy if exists "payments_update_own_or_admin" on public.payments;
-create policy "payments_update_own_or_admin"
+drop policy if exists "payments_update_admin" on public.payments;
+create policy "payments_update_admin"
 on public.payments for update
-using (auth.uid() = user_id or public.is_admin_user(auth.uid()))
-with check (auth.uid() = user_id or public.is_admin_user(auth.uid()));
+to authenticated
+using (public.is_admin_user(auth.uid()))
+with check (public.is_admin_user(auth.uid()));
 
 drop policy if exists "payments_delete_own" on public.payments;
 drop policy if exists "payments_delete_own_or_admin" on public.payments;
@@ -209,10 +234,12 @@ with check (auth.uid() = user_id);
 
 drop policy if exists "loans_update_own" on public.loans;
 drop policy if exists "loans_update_own_or_admin" on public.loans;
-create policy "loans_update_own_or_admin"
+drop policy if exists "loans_update_admin" on public.loans;
+create policy "loans_update_admin"
 on public.loans for update
-using (auth.uid() = user_id or public.is_admin_user(auth.uid()))
-with check (auth.uid() = user_id or public.is_admin_user(auth.uid()));
+to authenticated
+using (public.is_admin_user(auth.uid()))
+with check (public.is_admin_user(auth.uid()));
 
 drop policy if exists "loans_delete_own" on public.loans;
 drop policy if exists "loans_delete_own_or_admin" on public.loans;
