@@ -27,11 +27,23 @@ Update these meta tags in the `<head>`:
 
 ## 5) Auth setting
 - In `Authentication` -> `Providers` -> `Email`
-- Enable Email provider
-- For easiest testing, turn OFF email confirmation
+- Enable Email provider.
+- The app expects an active session immediately after sign-up. For a demo, either turn off email confirmation or keep it on and verify the registration flow using the email link.
+- In `Authentication` -> `URL Configuration`, set the Site URL to the deployed app URL and add the production URL plus `http://localhost:4173/**` to Redirect URLs.
 
-## 6) Deploy
-Use your current Vercel deploy command:
+## 6) Deploy on GitHub Pages
+
+The workflow in `.github/workflows/deploy-pages.yml` deploys the static app automatically after a push to `main`. The live site is:
+
+```text
+https://sachitsingh20-droid.github.io/MSPS/
+```
+
+## 7) Deploy on Vercel
+
+Connect the repository to Vercel. The included `vercel.json` sets the project to the `Other` framework, skips a build command, and serves the repository root. The Supabase Auth Site URL and Redirect URLs must also include the Vercel production URL.
+
+To deploy from PowerShell with the Vercel CLI:
 
 ```powershell
 npx.cmd vercel --prod --yes
@@ -39,6 +51,7 @@ npx.cmd vercel --prod --yes
 
 ## Notes
 - If Supabase keys are missing, app auto-falls back to local storage mode.
+- Keep the Supabase service-role key private. Only the anon key belongs in the browser page.
 - App collection mapping:
   - `users` -> `profiles`
   - `analyses` -> `analyses`
