@@ -1155,6 +1155,15 @@ function closeReviewPopup(goToReview){
 
 window.addEventListener('DOMContentLoaded', function(){
   const dbBadge = document.querySelector('.db-badge');
+  const persistenceLabel = window._dbMode === 'supabase'
+    ? 'stored securely in Supabase'
+    : 'stored in this browser only';
+  const reviewStorage = document.querySelector('#page-review .review-hero p');
+  const historyStorage = document.querySelector('#page-history .history-hero p');
+
+  if (reviewStorage) reviewStorage.textContent = 'Share your experience — ' + persistenceLabel;
+  if (historyStorage) historyStorage.textContent = 'All your saved energy analyses — ' + persistenceLabel;
+
   if (dbBadge) {
     if (window._dbMode === 'supabase') {
       dbBadge.innerHTML = '<span class="db-dot"></span> PostgreSQL (Supabase) Connected';
